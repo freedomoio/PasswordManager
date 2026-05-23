@@ -1,0 +1,3 @@
+[submodule "sole"]
+	path = sole
+	url = https://github.com/r-lyeh-archived/sole.git
