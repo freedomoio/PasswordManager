@@ -1,4 +1,4 @@
-package org.passman.data;
+package org.passman.model;
 
 import java.util.ResourceBundle;
 

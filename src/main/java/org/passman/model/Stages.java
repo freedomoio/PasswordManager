@@ -1,4 +1,4 @@
-package org.passman.data;
+package org.passman.model;
 
 public enum Stages {
     Main("Main"), ConnectPop("ConnectPop");
