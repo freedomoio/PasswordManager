@@ -1,4 +1,4 @@
-package org.passman.view.controller;
+package org.passman.view;
 
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;

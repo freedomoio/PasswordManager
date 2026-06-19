@@ -73,6 +73,16 @@
             <artifactId>javafx-base</artifactId>
             <version>${javafx.version}</version>
         </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>1.78</version>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-nop</artifactId>
+            <version>2.0.9</version>
+        </dependency>
 
     </dependencies>
 
@@ -103,7 +113,7 @@
                 <version>0.0.8</version>
                 <configuration>
                     <!-- 你的主启动类 -->
-                    <mainClass>org.passman.Controller</mainClass>
+                    <mainClass>org.passman.Main</mainClass>
                 </configuration>
             </plugin>
 
@@ -122,7 +132,7 @@
                             <transformers>
                                 <!-- 合并 JavaFX 的配置文件 -->
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>org.passman.Controller</mainClass>
+                                    <mainClass>org.passman.Main</mainClass>
                                 </transformer>
                             </transformers>
                         </configuration>
