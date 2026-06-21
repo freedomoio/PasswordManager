@@ -9,4 +9,8 @@ public record Entry(UUID uuid, String name, String url, String username, String 
         Date createTime = new Date();
         return new Entry(uuid, name, url, username, password, createTime, createTime);
     }
+    @Override
+    public String toString(){
+        return this.name+'/'+this.url;
+    }
 }

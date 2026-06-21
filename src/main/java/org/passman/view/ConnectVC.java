@@ -6,6 +6,7 @@ import javafx.scene.Node;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 
+@Deprecated(since = "0.4")
 public class ConnectVC {
     @FXML
     private TextField connectPath;

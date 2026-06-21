@@ -1,21 +1,22 @@
 package org.passman;
 
 import javafx.application.Application;
+import javafx.beans.value.ObservableValue;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
+import javafx.event.EventType;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.passman.model.Locales;
 import org.passman.model.Table;
-import org.passman.model.bean.BaseInfo;
-import org.passman.model.bean.UserInput;
+import org.passman.model.bean.Entry;
 import org.passman.view.AddVC;
-import org.passman.view.ConnectVC;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,13 +35,13 @@ public class Main extends Application {
     private Locales locale = Locales.ZH_CN;
     private Table nowTable = null;
     @FXML
-    private ListView<BaseInfo> list;
-    @FXML
-    private Label tableName;
+    private ListView<Entry> list;
     @FXML
     private Menu data;
+    @FXML
+    private Label viewName, viewURL, viewShowName, viewShowURL, tableName;
 
-    private static final SimpleDateFormat TIME_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm::ss");
+    private static final SimpleDateFormat TIME_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
     private SimpleDateFormat showTime = TIME_FORMAT;
 
     public static Main getInstance(){
@@ -72,10 +73,10 @@ public class Main extends Application {
      */
     @FXML
     public void connect(ActionEvent e){
-        FXMLLoader loader = new FXMLLoader(Main.class.getResource("comp/connect_pop.fxml"), this.locale.getBundle());
+        //FXMLLoader loader = new FXMLLoader(Main.class.getResource("comp/connect_pop.fxml"), this.locale.getBundle());
         MenuItem item = (MenuItem) e.getSource();
         Window main = item.getParentPopup().getOwnerWindow();
-        String path = null;
+        /*String path = null;
         try{
             // 先构造 stage
             Stage pop = new Stage();
@@ -97,6 +98,18 @@ public class Main extends Application {
             showTable();// 展示所有内容
         }catch(Exception ex){
             alert(ex.getMessage());
+        }*/
+        FileChooser.ExtensionFilter filter = new FileChooser.ExtensionFilter("密码库文件...", "*.vault");
+        FileChooser file = new FileChooser();
+        file.setSelectedExtensionFilter(filter);
+        File select = file.showOpenDialog(main);
+        try{
+            nowTable = new Table(select.getPath());
+            this.tableName.setText(nowTable.getTableName());
+            data.getItems().get(1).setDisable(false);
+            showTable();
+        }catch(Exception ex){
+            alert(ex.getMessage());
         }
     }
     @FXML
@@ -104,10 +117,10 @@ public class Main extends Application {
         FXMLLoader loader = new FXMLLoader(Main.class.getResource("comp/add_entry.fxml"), this.locale.getBundle());
         Window main = ((MenuItem) e.getSource()).getParentPopup().getOwnerWindow();
 
-        UserInput input = null;
+        Entry input = null;
         try{
             Stage stage = new Stage();
-            stage.setScene(loader.load());
+            stage.setScene(new Scene(loader.load()));
             stage.initOwner(main);
             stage.showAndWait();
 
@@ -115,16 +128,15 @@ public class Main extends Application {
             input = add.getInput();
             nowTable.add(input);
         }catch(Exception ex){
-            alert(ex.getMessage());
+            ex.printStackTrace();
         }
-
-
+        showTable();
     }
     private void showTable(){
         if(nowTable == null) return;
         var res = nowTable.queryAll();
         list.getItems().clear();
-        ObservableList<BaseInfo> ol = list.getItems();
+        ObservableList<Entry> ol = list.getItems();
         ol.addAll(res);
         list.refresh();
     }
@@ -147,5 +159,41 @@ public class Main extends Application {
     }
     public Date getTime(String date) throws ParseException{
         return this.showTime.parse(date);
+    }
+
+    /**
+     * This method is invoked when {@code FXMLLoader#load} method is invoked.
+     */
+    @FXML
+    public void initialize(){
+        list.getSelectionModel().selectedItemProperty().addListener((value, oldVal, newVal)->{
+            if(newVal != null){
+                viewName.setVisible(true);
+                viewURL.setVisible(true);
+                viewShowName.setText(newVal.name());
+                viewShowURL.setText(newVal.url());
+            }
+        });
+        /*list.setCellFactory((view)->{
+            ListCell<Entry> cell = new ListCell<>(){
+                @Override
+                protected void updateItem(Entry item, boolean empty) {
+                    super.updateItem(item, empty);
+                    if(!empty && item != null){
+                        setText(item.toString());
+                    }
+                }
+            };
+            cell..addListener((value, oldVal, newVal)->{
+                if(newVal){
+                    Entry entry = cell.getItem();
+                    viewName.setVisible(true);
+                    viewURL.setVisible(true);
+                    viewShowName.setText(entry.name());
+                    viewShowURL.setText(entry.url());
+                }
+            });
+            return cell;
+        });*/
     }
 }

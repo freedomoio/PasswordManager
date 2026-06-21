@@ -9,7 +9,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
-import org.passman.model.bean.UserInput;
+import org.passman.model.bean.Entry;
 
 public class AddVC {
     @FXML
@@ -21,8 +21,8 @@ public class AddVC {
     @FXML
     private PasswordField password;
     private boolean input = false;
-    public UserInput getInput(){
-        return input ? new UserInput(name.getText(), url.getText(), username.getText(), password.getText()) : null;
+    public Entry getInput(){
+        return input ? new Entry(null, name.getText(), url.getText(), username.getText(), password.getText(), null, null) : null;
     }
 
     @FXML
@@ -40,6 +40,7 @@ public class AddVC {
             alert.initOwner(stage);
             alert.setContentText(error.toString());
             alert.showAndWait();
+            return;
         }
 
         if(checkNotNull(password)){
@@ -48,6 +49,12 @@ public class AddVC {
             alert.showAndWait();
             if(alert.getResult() == ButtonType.NO) return;
         }
+        int idx = url.getText().indexOf("://");
+        if(idx != -1){
+            String value = url.getText().substring(idx+3);
+            url.setText(value);
+        }
+
         input = true;
         stage.close();
     }
