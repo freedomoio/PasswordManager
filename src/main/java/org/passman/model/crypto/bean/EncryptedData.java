@@ -1,4 +1,4 @@
-package org.passman.model.crypto;
+package org.passman.model.crypto.bean;
 
 /**
  *

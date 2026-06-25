@@ -13,10 +13,13 @@ import javafx.scene.control.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import org.passman.model.DerivedKeyExpiredException;
 import org.passman.model.Locales;
 import org.passman.model.Table;
 import org.passman.model.bean.Entry;
+import org.passman.model.crypto.CryptoService;
 import org.passman.view.AddVC;
+import org.passman.view.PasswordVC;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -48,6 +51,11 @@ public class Main extends Application {
         return Main.main;
     }
     public static void main(String[] args) {
+        try{
+            Class.forName("org.passman.Config");
+        }catch(ClassNotFoundException e){
+            LOGGER.error("'Config' class is not found.");
+        }
         launch(args);
     }
     public void setLocale(Locales locale){
@@ -64,6 +72,9 @@ public class Main extends Application {
         stage.setTitle("密码本");
         stage.setScene(new Scene(root));
         stage.show();
+        stage.setOnCloseRequest((e)-> {
+            if (nowTable != null) nowTable.close();
+        });
     }
     /**
      * 对于这种 onAction绑定来说
@@ -102,16 +113,28 @@ public class Main extends Application {
         FileChooser.ExtensionFilter filter = new FileChooser.ExtensionFilter("密码库文件...", "*.vault");
         FileChooser file = new FileChooser();
         file.setSelectedExtensionFilter(filter);
+        {
+            String path = Config.getLastDir();
+            if(path != null){
+                file.setInitialDirectory(new File(path));
+            }
+        }
         File select = file.showOpenDialog(main);
         try{
-            nowTable = new Table(select.getPath());
+            String path = select.getPath();
+            nowTable = new Table(path);
+            Config.setLastDir(path);
             this.tableName.setText(nowTable.getTableName());
             data.getItems().get(1).setDisable(false);
             showTable();
         }catch(Exception ex){
-            alert(ex.getMessage());
+            LOGGER.error("Exception", ex);
         }
     }
+
+    /**
+     * use window to collect the data.
+     */
     @FXML
     public void addData(ActionEvent e){
         FXMLLoader loader = new FXMLLoader(Main.class.getResource("comp/add_entry.fxml"), this.locale.getBundle());
@@ -126,12 +149,40 @@ public class Main extends Application {
 
             AddVC add = loader.getController();
             input = add.getInput();
+            if(input == null) return;
+            nowTable.add(input);
+        }catch(DerivedKeyExpiredException ex){
+            assert input != null;
             nowTable.add(input);
         }catch(Exception ex){
-            ex.printStackTrace();
+            LOGGER.error("Exception", ex);
         }
         showTable();
     }
+
+    /**
+     * Get password through the popup window.
+     * @return password but nullable.
+     */
+    public byte[] getPwd(){
+        return this.getPwd(null);
+    }
+    private byte[] getPwd(Stage parent){
+        try{
+            FXMLLoader loader = new FXMLLoader(Main.class.getResource("comp/pwd_input.fxml"), this.locale.getBundle());
+            Stage stage = new Stage();
+            stage.setScene(new Scene(loader.load()));
+            stage.initOwner(parent);
+            stage.showAndWait();
+
+            PasswordVC pvc = loader.getController();
+            return pvc.getPassword();
+        }catch(Exception ex){
+            LOGGER.error("Exception", ex);
+            throw new RuntimeException(ex);
+        }
+    }
+
     private void showTable(){
         if(nowTable == null) return;
         var res = nowTable.queryAll();
@@ -184,7 +235,7 @@ public class Main extends Application {
                     }
                 }
             };
-            cell..addListener((value, oldVal, newVal)->{
+            cell.addListener((value, oldVal, newVal)->{
                 if(newVal){
                     Entry entry = cell.getItem();
                     viewName.setVisible(true);
