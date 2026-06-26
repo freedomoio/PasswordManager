@@ -3,11 +3,13 @@ package org.passman;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
-import java.io.InputStream;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
+import java.util.Date;
 import java.util.Properties;
 
 public class Config {
@@ -39,12 +41,19 @@ public class Config {
         }
     }
     private static final String LAST_TABLE_DIR = "last.dir";
-    public static String getLastDir(){
-        return PROS.getProperty(LAST_TABLE_DIR);
+    public static Path getLastDir(){
+        if(!PROS.containsKey(LAST_TABLE_DIR)) return null;
+        return Path.of(PROS.getProperty(LAST_TABLE_DIR));
     }
-    public static void setLastDir(String lastDir){
-        Path path = Paths.get(lastDir);
-        if(!Files.exists(path) && !Files.isRegularFile(path)) return;
-        PROS.setProperty(LAST_TABLE_DIR, lastDir);
+    public static void setLastDir(Path lastDir){
+        if(!Files.exists(lastDir) || !Files.isDirectory(lastDir)) return;
+        PROS.setProperty(LAST_TABLE_DIR, lastDir.toString());
+    }
+    public static void save(){
+        try{
+            PROS.store(Files.newBufferedWriter(CONFIG_FILE, StandardCharsets.UTF_8, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE), Config.class.getName());
+        }catch(IOException e){
+            LOGGER.error("IOException occurred.", e);
+        }
     }
 }

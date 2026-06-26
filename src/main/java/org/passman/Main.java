@@ -1,10 +1,11 @@
 package org.passman;
 
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Application;
-import javafx.beans.value.ObservableValue;
+import javafx.application.Platform;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
-import javafx.event.EventType;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -13,20 +14,25 @@ import javafx.scene.control.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import javafx.util.Duration;
 import org.passman.model.DerivedKeyExpiredException;
 import org.passman.model.Locales;
 import org.passman.model.Table;
 import org.passman.model.bean.Entry;
-import org.passman.model.crypto.CryptoService;
+import org.passman.model.date.DateFormats;
 import org.passman.view.AddVC;
 import org.passman.view.PasswordVC;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.ResourceBundle;
 
 /**
  * Main page of the application.
@@ -37,15 +43,26 @@ public class Main extends Application {
     // the default locale is Chinese.
     private Locales locale = Locales.ZH_CN;
     private Table nowTable = null;
+
     @FXML
     private ListView<Entry> list;
     @FXML
     private Menu data;
     @FXML
-    private Label viewName, viewURL, viewShowName, viewShowURL, tableName;
+    private Label viewName, viewURL, viewShowName, viewShowURL, tableName,
+            viewUser, viewPassword, viewShowUser, viewShowPassword;
+    @FXML
+    private Label status;
+    @FXML
+    private Button buttonInfor, buttonRemove;
 
-    private static final SimpleDateFormat TIME_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-    private SimpleDateFormat showTime = TIME_FORMAT;
+    private SimpleDateFormat showTime = DateFormats.getFirst();
+    private final Timeline HIDDEN = new Timeline(new KeyFrame(Duration.seconds(5), t->{
+        viewUser.setVisible(false);
+        viewPassword.setVisible(false);
+        viewShowUser.setText("");
+        viewShowPassword.setText("");
+    }));
 
     public static Main getInstance(){
         return Main.main;
@@ -72,8 +89,8 @@ public class Main extends Application {
         stage.setTitle("密码本");
         stage.setScene(new Scene(root));
         stage.show();
-        stage.setOnCloseRequest((e)-> {
-            if (nowTable != null) nowTable.close();
+        stage.setOnCloseRequest(e->{
+            Config.save();
         });
     }
     /**
@@ -87,45 +104,22 @@ public class Main extends Application {
         //FXMLLoader loader = new FXMLLoader(Main.class.getResource("comp/connect_pop.fxml"), this.locale.getBundle());
         MenuItem item = (MenuItem) e.getSource();
         Window main = item.getParentPopup().getOwnerWindow();
-        /*String path = null;
-        try{
-            // 先构造 stage
-            Stage pop = new Stage();
-            pop.setScene(new Scene(loader.load()));
-            pop.initOwner(main);
-            pop.showAndWait();
-            // 需要在此等到窗口关闭然后获取数据
-            ConnectVC conn = loader.getController();
-            path = conn.getPath();
 
-            // 检查路径存在性
-            File dir = new File(path);
-            if(!dir.exists()){
-                throw new RuntimeException("The file is not found.");
-            }
-            nowTable = new Table(dir.getPath());
-            this.tableName.setText(nowTable.getTableName());
-            data.getItems().get(1).setDisable(false);
-            showTable();// 展示所有内容
-        }catch(Exception ex){
-            alert(ex.getMessage());
-        }*/
-        FileChooser.ExtensionFilter filter = new FileChooser.ExtensionFilter("密码库文件...", "*.vault");
         FileChooser file = new FileChooser();
-        file.setSelectedExtensionFilter(filter);
+        file.getExtensionFilters().add(new FileChooser.ExtensionFilter("password lib file...", "*.vault"));
         {
-            String path = Config.getLastDir();
-            if(path != null){
-                file.setInitialDirectory(new File(path));
-            }
+            Path path = Config.getLastDir();
+            if(path != null && Files.isDirectory(path)) file.setInitialDirectory(path.toFile());
         }
         File select = file.showOpenDialog(main);
+        if(select == null) return;
         try{
             String path = select.getPath();
             nowTable = new Table(path);
-            Config.setLastDir(path);
+            Config.setLastDir(Path.of(path).getParent());
             this.tableName.setText(nowTable.getTableName());
-            data.getItems().get(1).setDisable(false);
+            data.getItems().get(1).setDisable(false);// Enable the 'add data' menu entry.
+            // show all the entries.
             showTable();
         }catch(Exception ex){
             LOGGER.error("Exception", ex);
@@ -159,20 +153,56 @@ public class Main extends Application {
         }
         showTable();
     }
+    @FXML
+    public void showInformation(ActionEvent e){
+        Entry entry = list.getSelectionModel().getSelectedItem();
+        byte[] username = nowTable.decrypt(entry.username());
+        byte[] password = nowTable.decrypt(entry.password());
+        viewUser.setVisible(true);
+        viewPassword.setVisible(true);
+        viewShowUser.setText(new String(username, StandardCharsets.UTF_8));
+        viewShowPassword.setText(new String(password, StandardCharsets.UTF_8));
+
+        HIDDEN.setCycleCount(1);
+        HIDDEN.play();
+    }
+    @FXML
+    public void removeEntry(ActionEvent e){
+        Entry entry = list.getSelectionModel().getSelectedItem();
+        if(!nowTable.verify()) return;
+        if(nowTable.delete(entry)){
+            status.setText(locale.getBundle().getString("status.remove.success"));
+        }else{
+            Alert alert = new Alert(Alert.AlertType.ERROR);
+            alert.setContentText(locale.getBundle().getString("status.remove.fail"));
+            alert.showAndWait();
+        }
+        {// reset state
+            HIDDEN.stop();
+            viewName.setVisible(false);
+            viewURL.setVisible(false);
+            viewShowName.setText("");
+            viewShowURL.setText("");
+            viewUser.setVisible(false);
+            viewPassword.setVisible(false);
+            viewShowUser.setText("");
+            viewShowPassword.setText("");
+            buttonInfor.setVisible(false);
+            buttonRemove.setVisible(false);
+        }
+        list.getItems().remove(entry);
+        list.refresh();
+    }
 
     /**
      * Get password through the popup window.
      * @return password but nullable.
      */
     public byte[] getPwd(){
-        return this.getPwd(null);
-    }
-    private byte[] getPwd(Stage parent){
         try{
             FXMLLoader loader = new FXMLLoader(Main.class.getResource("comp/pwd_input.fxml"), this.locale.getBundle());
             Stage stage = new Stage();
             stage.setScene(new Scene(loader.load()));
-            stage.initOwner(parent);
             stage.showAndWait();
 
             PasswordVC pvc = loader.getController();
@@ -191,6 +221,7 @@ public class Main extends Application {
         ol.addAll(res);
         list.refresh();
     }
+    @Deprecated
     public static void alert(String message){
         Alert alert = new Alert(Alert.AlertType.ERROR);
         alert.setTitle("Error");
@@ -203,7 +234,7 @@ public class Main extends Application {
         main = this;
     }
     public static String getTimeNow(){
-        return TIME_FORMAT.format(new Date());
+        return DateFormats.getFirst().format(new Date());
     }
     public void setShowTimeFormat(String format) throws IllegalArgumentException{
         this.showTime = new SimpleDateFormat(format);
@@ -219,32 +250,27 @@ public class Main extends Application {
     public void initialize(){
         list.getSelectionModel().selectedItemProperty().addListener((value, oldVal, newVal)->{
             if(newVal != null){
+                 // hide the user and password.
+                viewUser.setVisible(false);
+                viewPassword.setVisible(false);
+                viewShowUser.setText("");
+                viewShowPassword.setText("");
+
                 viewName.setVisible(true);
                 viewURL.setVisible(true);
                 viewShowName.setText(newVal.name());
                 viewShowURL.setText(newVal.url());
+
+                buttonInfor.setVisible(true);// button
+                buttonRemove.setVisible(true);
+
+                // status
+                ResourceBundle bundle = locale.getBundle();
+                status.setText(String.format("%s: %s, %s: %s",
+                        bundle.getString("status.create.time"), showTime.format(newVal.createTime()),
+                        bundle.getString("status.update.time"), showTime.format(newVal.updateTime())
+                ));
             }
         });
-        /*list.setCellFactory((view)->{
-            ListCell<Entry> cell = new ListCell<>(){
-                @Override
-                protected void updateItem(Entry item, boolean empty) {
-                    super.updateItem(item, empty);
-                    if(!empty && item != null){
-                        setText(item.toString());
-                    }
-                }
-            };
-            cell.addListener((value, oldVal, newVal)->{
-                if(newVal){
-                    Entry entry = cell.getItem();
-                    viewName.setVisible(true);
-                    viewURL.setVisible(true);
-                    viewShowName.setText(entry.name());
-                    viewShowURL.setText(entry.url());
-                }
-            });
-            return cell;
-        });*/
     }
 }

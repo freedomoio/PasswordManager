@@ -12,5 +12,5 @@ public interface TableService {
     Entry queryByUrl(String url);
     List<Entry> queryAll();
 
-    void encrypt(byte[] masterPassword);
+    String getTableName();
 }

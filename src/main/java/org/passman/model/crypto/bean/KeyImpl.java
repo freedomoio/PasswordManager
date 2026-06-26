@@ -16,7 +16,7 @@ public class KeyImpl implements AutoCloseable{
         if(this.key != null){
             Arrays.fill(this.key, (byte)0);
         }
-        this.key = key;
+        this.key = key.clone();
     }
 
     /**

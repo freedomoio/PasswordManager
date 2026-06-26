@@ -5,6 +5,7 @@ import javafx.scene.control.ButtonType;
 import org.passman.Main;
 import org.passman.model.bean.Entry;
 import org.passman.model.crypto.CryptoService;
+import org.passman.model.crypto.bean.KeyImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.sqlite.JDBC;
@@ -51,15 +52,48 @@ public class Table implements TableService{
 
     //private final CryptoService.AESSupplier aes = new CryptoService.AESSupplier();
     /**
-     * Only need to pass a lambda expr to handle this AESSupplier.
+     * Only need to pass a lambda expr to handle this AESSupplier.<br>
+     * This closure can get password from the window consistently until the user exit.
+     * But exit means the table won't have password if in constructing state,
+     *      or connecting to the table is failed if the table is encrypted.
      */
-    private final Function<Consumer<CryptoService.AESSupplier>, Boolean> func;
-
-    private static final byte[] MAGIC_NUMBER = "PASSMAN\\x01".getBytes(StandardCharsets.UTF_8);
-    public Table(String path) throws SQLException, IOException {
+    private final Function<Consumer<CryptoService.AESSupplier>, Boolean> GET_AND_VERIFY;
+    private final Function<Void, Boolean> VERIFY;
+    private final Runnable CLOSE;
+    {
         CryptoService.AESSupplier aes = new CryptoService.AESSupplier();
         // closure
-        func = operation->{
+        GET_AND_VERIFY = operation->{
+            while(true){
+                try{
+                    if (aes.existsKey() && !verifyVBFail(aes.getKey())) break;
+                }catch(DerivedKeyExpiredException ignored){}
+
+                Alert choose = new Alert(Alert.AlertType.WARNING, "The password is wrong. Do you want to try again?", ButtonType.YES, ButtonType.NO);
+                byte[] temp = Main.getInstance().getPwd();
+                if(temp == null){
+                    choose.showAndWait();
+                    if(choose.getResult() == ButtonType.YES) continue;
+                    else break;
+                }
+                aes.unlock(temp, this.salt);
+                if(verifyVBFail(aes.getKey())){
+                    choose.showAndWait();
+                    if(choose.getResult() != ButtonType.YES) {
+                        Arrays.fill(temp, (byte)0);
+                        break;
+                    }
+                }else{
+                    Arrays.fill(temp, (byte)0);
+                    break;
+                }
+            }
+            if(!aes.existsKey()) return false;
+            operation.accept(aes);
+            return true;
+        };
+        VERIFY = operation->{
+            CryptoService.AESSupplier tempAES = new CryptoService.AESSupplier();
             while(true){
                 Alert choose = new Alert(Alert.AlertType.WARNING, "The password is wrong. Do you want to try again?", ButtonType.YES, ButtonType.NO);
                 byte[] temp = Main.getInstance().getPwd();
@@ -68,23 +102,25 @@ public class Table implements TableService{
                     if(choose.getResult() == ButtonType.YES) continue;
                     else break;
                 }
-                if(verifyVBFail(temp)){
+                tempAES.unlock(temp, salt);
+                if(verifyVBFail(tempAES.getKey())){
                     choose.showAndWait();
                     if(choose.getResult() != ButtonType.YES) {
                         Arrays.fill(temp, (byte)0);
                         break;
                     }
                 }else{
-                    aes.unlock(temp, this.salt);
                     Arrays.fill(temp, (byte)0);
                     break;
                 }
             }
-            if(aes.notExistsKey()) return false;
-            operation.accept(aes);
-            return true;
+            return tempAES.existsKey();
         };
+        CLOSE = aes::close;
+    }
 
+    private static final byte[] MAGIC_NUMBER = "PASSMAN\\x01".getBytes(StandardCharsets.UTF_8);
+    public Table(String path) throws SQLException, IOException {
         File file = new File(path);
         if(!file.exists()){
             boolean res = file.createNewFile();
@@ -123,32 +159,39 @@ public class Table implements TableService{
         // search whether exists salt and vb(verification block)
         ps = conn.prepareStatement("select salt, vb from metadata");
         ResultSet set = ps.executeQuery();
-        boolean salt = false, vb = false;
+        boolean saltState = false;
         if(set.getRow() > 1){// bad data
             LOGGER.error("The vault file can only have one salt data.");
             return;
         }
         byte[] saltTemp = null, vbTemp = null;
-        if(set.next()){
+        if(set.next()){// the metadata table can only have one record.
             saltTemp = set.getBytes("salt");
             vbTemp = set.getBytes("vb");
-            if(saltTemp.length == 16) salt = true;
-            if(vbTemp != null) vb = true;
+            if(saltTemp.length == 16) saltState = true;
+            else{
+                LOGGER.debug("The salt read from the table 'metadata' is modified by other program. It is not 16 length.");
+            }
         }
-        if(!salt){// length problem or lack
-            if(set.getRow() == 1){// bad salt data. It needs to be removed.
+        if(!saltState){// length problem or lack
+            if(set.getRow() == 1){// bad salt data. The record needs to be removed.
                 PreparedStatement remove = conn.prepareStatement("delete from metadata");
                 remove.execute();
                 remove.close();
             }
-            CryptoService.generateSalt(this.salt);// after generate the salt
-            if(!vb) this.encrypt(Main.getInstance().getPwd());// then encrypt
+            CryptoService.generateSalt(this.salt);
 
-            PreparedStatement saltOut = conn.prepareStatement("insert into metadata(salt, vb) values(?, ?)");
-            saltOut.setBytes(1, this.salt);
-            saltOut.setBytes(2, this.vb);
-            saltOut.execute();
-            saltOut.close();
+            GET_AND_VERIFY.apply(a->{
+                try{
+                    PreparedStatement saltOut = conn.prepareStatement("insert into metadata(salt, vb) values(?, ?)");
+                    saltOut.setBytes(1, this.salt);
+                    saltOut.setBytes(2, CryptoService.encryptByDerivedKey(a.getKey(), MAGIC_NUMBER).getData());
+                    saltOut.execute();
+                    saltOut.close();
+                }catch(SQLException e){
+                    throw new RuntimeException(e);
+                }
+            });
         }else{
             System.arraycopy(saltTemp, 0, this.salt, 0, this.salt.length);// no generated salt, then copy the data.
             this.vb = vbTemp;
@@ -156,8 +199,7 @@ public class Table implements TableService{
         ps.close();
         if(this.vb == null) return;
         // verify the password
-        retrievePassword();
-        boolean res = func.apply(t->{});
+        boolean res = GET_AND_VERIFY.apply(t->{});
         if(!res) throw new RuntimeException("Table construction is interrupted");
     }
     public String getTableName(){
@@ -173,10 +215,10 @@ public class Table implements TableService{
             ps.setString(3, data.url());
 
             if(vb != null){
-                boolean res = this.func.apply(aes->{
+                boolean res = this.GET_AND_VERIFY.apply(aes->{
                     try{
-                        ps.setBytes(4, CryptoService.encryptByDerivedKey(aes.getKey(), data.username().getBytes(StandardCharsets.UTF_8), salt).getData());
-                        ps.setBytes(5, CryptoService.encryptByDerivedKey(aes.getKey(), data.password().getBytes(StandardCharsets.UTF_8), salt).getData());
+                        ps.setBytes(4, CryptoService.encryptByDerivedKey(aes.getKey(), data.username()).getData());
+                        ps.setBytes(5, CryptoService.encryptByDerivedKey(aes.getKey(), data.password()).getData());
                     }catch(SQLException e){
                         throw new RuntimeException(e);
                     }
@@ -184,8 +226,8 @@ public class Table implements TableService{
                 // password wrong.
                 if(!res) return false;
             }else{
-                ps.setBytes(4, data.username().getBytes(StandardCharsets.UTF_8));
-                ps.setBytes(5, data.password().getBytes(StandardCharsets.UTF_8));
+                ps.setBytes(4, data.username());
+                ps.setBytes(5, data.password());
             }
             ps.setString(6, Main.getTimeNow());
             ps.setString(7, Main.getTimeNow());
@@ -199,7 +241,22 @@ public class Table implements TableService{
 
     @Override
     public boolean delete(Entry data) {
-        return false;
+        String sql = "delete from " + tableName + " where uuid = ?";
+        try(PreparedStatement del = conn.prepareStatement(sql)){
+            del.setString(1, data.uuid().toString());
+            int res = del.executeUpdate();
+            if(res == 1){
+                return true;
+            }else if(res == 0){
+                return false;// remove failed.
+            }else{
+                LOGGER.error("UUID is unique for the table. Why the delete operation will affect more than one record?");
+                return false;
+            }
+        }catch(SQLException e){
+            LOGGER.error("SQLException occurred", e);
+            return false;
+        }
     }
 
     @Override
@@ -217,16 +274,22 @@ public class Table implements TableService{
         return null;
     }
 
+    /**
+     * query all the records in the table.
+     * @return List which stores the records. Null if some SQLException occurred.
+     */
     @Override
-    public List<Entry> queryAll() throws DerivedKeyExpiredException{
+    public List<Entry> queryAll(){
         List<Entry> ret = new ArrayList<>();
-        String sql = "select uuid, name, url, createTime, updateTime from " + tableName;
+        String sql = "select uuid, name, url, user, password, createTime, updateTime from " + tableName;
         try(PreparedStatement ps = conn.prepareStatement(sql)){
             ResultSet set = ps.executeQuery();
             while(set.next()){
                 UUID uuid = UUID.fromString(set.getString("uuid"));
                 String name = set.getString("name");
                 String url = set.getString("url");
+                byte[] username = set.getBytes("user");
+                byte[] password = set.getBytes("password");
                 java.util.Date createTime, updateTime;
                 try{
                     createTime = Main.getInstance().getTime(set.getString("createTime"));
@@ -235,7 +298,7 @@ public class Table implements TableService{
                     LOGGER.error("Table's data is error.", e);
                     throw new RuntimeException(e);
                 }
-                Entry entry = new Entry(uuid, name, url, null, null, createTime, updateTime);
+                Entry entry = new Entry(uuid, name, url, username, password, createTime, updateTime);
                 ret.add(entry);
             }
             return ret;
@@ -243,29 +306,6 @@ public class Table implements TableService{
             LOGGER.error("SQLException", e);
             return null;
         }
-    }
-
-    /**
-     * TODO: deprecate this method.
-     * generate the verification block(vb) and store it.<br>
-     * but if the {@code vb} exists, then the method will return immediately.
-     * @param masterPassword if null then return
-     */
-    @Override
-    public void encrypt(byte[] masterPassword){
-        if(this.vb != null) return;
-        if(masterPassword == null || masterPassword.length == 0) return;
-        var data = CryptoService.encryptByPassword(masterPassword, Table.MAGIC_NUMBER, this.salt);
-        String sql = "update metadata set vb = ?";
-        try(PreparedStatement ps = conn.prepareStatement(sql)){
-            ps.setBytes(1, data.getData());
-            ps.execute();
-        }catch(SQLException e){
-            LOGGER.error("SQLException", e);
-            return;
-        }
-
-        this.vb = data.getData();
     }
     private boolean verifyVBFail(byte[] derivedKey) throws NullPointerException, DerivedKeyExpiredException{
         if(this.vb == null) throw new NullPointerException("No vb.");
@@ -278,7 +318,21 @@ public class Table implements TableService{
         System.arraycopy(ivPlusCipher, CryptoService.IV_LEN, cipherText, 0, cipherText.length);
         return CryptoService.decrypt(key, iv, cipherText);
     }
-    private void retrievePassword(){
-
+    public byte[] decrypt(byte[] msg){
+        KeyImpl key = new KeyImpl();
+        GET_AND_VERIFY.apply(aes->{
+            byte[] res = resolveCipher(aes.getKey(), msg);
+            key.setKey(res);
+            Arrays.fill(res, (byte)0);
+        });
+        byte[] res = key.getKey();
+        key.close();
+        return res;
+    }
+    public void close(){
+        CLOSE.run();
+    }
+    public boolean verify(){
+        return VERIFY.apply(Void.TYPE.cast(null));
     }
 }

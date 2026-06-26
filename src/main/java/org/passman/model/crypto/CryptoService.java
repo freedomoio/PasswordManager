@@ -31,9 +31,9 @@ public class CryptoService {
     }
     public static EncryptedData encryptByPassword(byte[] pwd, byte[] msg, byte[] salt){
         byte[] derivedKey = derive(pwd, salt).getKey();
-        return encryptByDerivedKey(derivedKey, msg, salt);
+        return encryptByDerivedKey(derivedKey, msg);
     }
-    public static EncryptedData encryptByDerivedKey(byte[] derivedKey, byte[] msg, byte[] salt){
+    public static EncryptedData encryptByDerivedKey(byte[] derivedKey, byte[] msg){
         try{
             byte[] iv = new byte[IV_LEN];
             new SecureRandom().nextBytes(iv);
@@ -87,7 +87,7 @@ public class CryptoService {
         new SecureRandom().nextBytes(result);
     }
 
-    public static class AESSupplier{// TODO: 还需要精细考量一下，毕竟是第一次使用AtomicReference类
+    public static class AESSupplier implements AutoCloseable{// TODO: 还需要精细考量一下，毕竟是第一次使用AtomicReference类
         private final AtomicReference<KeyImpl> keyRef = new AtomicReference<>();
         private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor((r -> {
             Thread t = new Thread(r);
@@ -120,10 +120,12 @@ public class CryptoService {
             if(temp == null) throw new DerivedKeyExpiredException("The generated derived key is Expired.");
             return temp;
         }
-        public boolean notExistsKey(){
-            return keyRef.get() == null;
+        public boolean existsKey(){
+            return keyRef.get() != null;
         }
         public void close(){
+            KeyImpl key = this.keyRef.get();
+            if(key != null) key.close();
             this.timer.shutdownNow();
         }
     }
