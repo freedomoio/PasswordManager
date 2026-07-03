@@ -3,7 +3,6 @@ package org.passman;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Application;
-import javafx.application.Platform;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
@@ -11,6 +10,7 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -31,8 +31,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.ResourceBundle;
+import java.util.*;
 
 /**
  * Main page of the application.
@@ -43,6 +42,7 @@ public class Main extends Application {
     // the default locale is Chinese.
     private Locales locale = Locales.ZH_CN;
     private Table nowTable = null;
+    private List<Entry> allEntry;
 
     @FXML
     private ListView<Entry> list;
@@ -55,8 +55,11 @@ public class Main extends Application {
     private Label status;
     @FXML
     private Button buttonInfor, buttonRemove;
+    @FXML
+    private TextField searchField;
 
     private SimpleDateFormat showTime = DateFormats.getFirst();
+    public final SimpleDateFormat DEFAULT_TIME = DateFormats.getFirst();
     private final Timeline HIDDEN = new Timeline(new KeyFrame(Duration.seconds(5), t->{
         viewUser.setVisible(false);
         viewPassword.setVisible(false);
@@ -89,9 +92,7 @@ public class Main extends Application {
         stage.setTitle("密码本");
         stage.setScene(new Scene(root));
         stage.show();
-        stage.setOnCloseRequest(e->{
-            Config.save();
-        });
+        stage.setOnCloseRequest(e-> Config.save());
     }
     /**
      * 对于这种 onAction绑定来说
@@ -118,9 +119,8 @@ public class Main extends Application {
             nowTable = new Table(path);
             Config.setLastDir(Path.of(path).getParent());
             this.tableName.setText(nowTable.getTableName());
-            data.getItems().get(1).setDisable(false);// Enable the 'add data' menu entry.
             // show all the entries.
-            showTable();
+            showTable(true);
         }catch(Exception ex){
             LOGGER.error("Exception", ex);
         }
@@ -151,7 +151,7 @@ public class Main extends Application {
         }catch(Exception ex){
             LOGGER.error("Exception", ex);
         }
-        showTable();
+        showTable(false);
     }
     @FXML
     public void showInformation(ActionEvent e){
@@ -198,11 +198,18 @@ public class Main extends Application {
      * Get password through the popup window.
      * @return password but nullable.
      */
-    public byte[] getPwd(){
+    public byte[] getPwd(boolean verify){
         try{
             FXMLLoader loader = new FXMLLoader(Main.class.getResource("comp/pwd_input.fxml"), this.locale.getBundle());
+            loader.setControllerFactory(type->{
+                if(type == PasswordVC.class){
+                    return new PasswordVC(verify);
+                }
+                return null;
+            });
             Stage stage = new Stage();
             stage.setScene(new Scene(loader.load()));
+            stage.setTitle(verify ? this.translate("title.password.verify") : this.translate("title.password.input"));
             stage.showAndWait();
 
             PasswordVC pvc = loader.getController();
@@ -213,13 +220,29 @@ public class Main extends Application {
         }
     }
 
-    private void showTable(){
+    /**
+     * Querying from the table or coping from the list{@code allEntry}.
+     * @param recQuery if false then try to not query, if the {@code allEntry} is null then query.
+     */
+    private void showTable(boolean recQuery){
         if(nowTable == null) return;
-        var res = nowTable.queryAll();
+        Collection<Entry> res;
+        if(!recQuery){
+            if(allEntry == null){
+                res = nowTable.queryAll();
+            }else res = List.copyOf(allEntry);
+        }else res = nowTable.queryAll();
+
         list.getItems().clear();
         ObservableList<Entry> ol = list.getItems();
         ol.addAll(res);
+        if(allEntry == null){// not init
+            allEntry = new ArrayList<>(res);
+        }
         list.refresh();
+        // enable all the unvisited element.
+        data.getItems().get(1).setDisable(false);// enable the addEntry
+        searchField.setVisible(true);// enable the search field
     }
     @Deprecated
     public static void alert(String message){
@@ -272,5 +295,32 @@ public class Main extends Application {
                 ));
             }
         });
+        this.searchField.setOnKeyReleased(e->{
+            if(nowTable == null) return;
+            if(e.getCode().isLetterKey() || e.getCode() == KeyCode.BACK_SPACE){
+                String pattern = searchField.getText().trim();
+                if(pattern.isEmpty()){// all query
+                    showTable(false);
+                    return;
+                }
+                List<Entry> res = nowTable.queryByPrefix(pattern);
+                ObservableList<Entry> ol = list.getItems();
+                ol.clear();
+                ol.addAll(res);
+                list.refresh();
+            }
+        });
+    }
+
+    /**
+     * Translating the key into the localized string by the {@code locale}
+     * @param key international key
+     * @return localized string
+     * @throws IllegalArgumentException if the {@code key} is null or doesn't exist.
+     */
+    public String translate(String key) throws IllegalArgumentException{
+        ResourceBundle bundle = this.locale.getBundle();
+        if(key == null || !bundle.containsKey(key)) throw new IllegalArgumentException("The key doesn't exist.");
+        return bundle.getString(key);
     }
 }

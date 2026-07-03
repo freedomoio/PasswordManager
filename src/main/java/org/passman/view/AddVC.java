@@ -12,9 +12,11 @@ import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
+import org.passman.Main;
 import org.passman.model.bean.Entry;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Objects;
 
 public class AddVC {
     @FXML
@@ -25,6 +27,8 @@ public class AddVC {
     private TextField username;
     @FXML
     private PasswordField password;
+    @FXML
+    private PasswordField repeatPassword;
     private boolean input = false;
     public Entry getInput(){
         return input ? new Entry(null, name.getText(), url.getText(), username.getText().getBytes(StandardCharsets.UTF_8), password.getText().getBytes(StandardCharsets.UTF_8), null, null) : null;
@@ -37,11 +41,23 @@ public class AddVC {
     }
     private void close(Stage stage){
         StringBuilder error = new StringBuilder();
+        Main main = Main.getInstance();
         if(checkNotNull(name)){
-            error.append("The name can't be empty.\n");
+            error.append(main.translate("add.name.empty.error"));
+            error.append('\n');
         }
         if(checkNotNull(username)){
-            error.append("The username can't be empty.");
+            error.append(main.translate("error.add.username.empty"));
+            error.append('\n');
+        }
+        // repeat password should match.
+        if(!Objects.equals(password.getText(), repeatPassword.getText())){
+            repeatPassword.setText("");
+            error.append(main.translate("error.password.mismatch"));
+            error.append('\n');
+        }
+        if(!error.isEmpty()){
+            error.deleteCharAt(error.length() - 1);// erase the new line}
         }
         if(!error.isEmpty()){
             Alert alert = new Alert(Alert.AlertType.ERROR);
@@ -52,12 +68,12 @@ public class AddVC {
         }
 
         if(checkNotNull(password)){
-            Alert alert = new Alert(Alert.AlertType.WARNING, "The password is empty, do you want to continue?", ButtonType.OK, ButtonType.NO);
+            Alert alert = new Alert(Alert.AlertType.WARNING, Main.getInstance().translate("warning.password.empty"), ButtonType.OK, ButtonType.NO);
             alert.initOwner(stage);
             alert.showAndWait();
             if(alert.getResult() == ButtonType.NO) return;
         }
-        int idx = url.getText().indexOf("://");
+        int idx = url.getText().indexOf("www");
         if(idx != -1){
             String value = url.getText().substring(idx+3);
             url.setText(value);
@@ -81,5 +97,6 @@ public class AddVC {
         };
         username.setOnKeyPressed(run);
         password.setOnKeyPressed(run);
+        repeatPassword.setOnKeyPressed(run);
     }
 }

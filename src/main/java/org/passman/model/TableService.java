@@ -9,7 +9,7 @@ public interface TableService {
     boolean delete(Entry data);
     boolean update(Entry old, Entry oth);
     Entry queryByName(String name);
-    Entry queryByUrl(String url);
+    List<Entry> queryByPrefix(String name);
     List<Entry> queryAll();
 
     String getTableName();

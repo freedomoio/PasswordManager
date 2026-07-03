@@ -6,7 +6,6 @@
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.Pane?>
 
-
 <Pane maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="400.0" prefWidth="600.0" xmlns="http://javafx.com/javafx/26" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.passman.view.AddVC">
    <children>
       <TextField fx:id="name" layoutX="252.0" layoutY="70.0" />
@@ -17,6 +16,8 @@
       <Label layoutX="191.0" layoutY="155.0" text="%add.username" />
       <Label layoutX="191.0" layoutY="193.0" text="%add.password" />
       <PasswordField fx:id="password" layoutX="252.0" layoutY="188.0" />
-      <Button layoutX="273.0" layoutY="250.0" mnemonicParsing="false" onAction="#close" text="%general.submit" />
+      <Label layoutX="188.0" layoutY="232.0" text="%add.repeat" />
+      <PasswordField fx:id="repeatPassword" layoutX="252.0" layoutY="228.0" />
+      <Button layoutX="276.0" layoutY="275.0" mnemonicParsing="false" onAction="#close" text="%general.submit" />
    </children>
 </Pane>

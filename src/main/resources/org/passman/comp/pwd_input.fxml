@@ -5,11 +5,12 @@
 <?import javafx.scene.control.PasswordField?>
 <?import javafx.scene.layout.Pane?>
 
-
 <Pane maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="400.0" prefWidth="600.0" xmlns="http://javafx.com/javafx/26" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.passman.view.PasswordVC">
    <children>
       <PasswordField fx:id="pwd" layoutX="220.0" layoutY="157.0" promptText="%pwd.prompt" />
       <Label layoutX="164.0" layoutY="161.0" text="%pwd.get" />
-      <Button layoutX="244.0" layoutY="206.0" mnemonicParsing="false" onAction="#close" text="%general.submit" />
+      <Label fx:id="repeatLabel" layoutX="164.0" layoutY="198.0" text="%pwd.repeat" visible="false" />
+      <PasswordField fx:id="repeatPwd" layoutX="220.0" layoutY="194.0" visible="false" />
+      <Button fx:id="submit" layoutX="244.0" layoutY="205.0" mnemonicParsing="false" onAction="#close" text="%general.submit" />
    </children>
 </Pane>

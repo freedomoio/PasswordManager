@@ -42,6 +42,7 @@ public class Table implements TableService{
     private final String tableName;
     private final Logger LOGGER = LoggerFactory.getLogger("Table");
     private final byte[] salt = new byte[16];
+    private Boolean creating = false;
     /**
      * verification block. It is used to verify the master password.<br>
      * if {@code vb} is null, it represents the table is not encrypted.
@@ -60,6 +61,7 @@ public class Table implements TableService{
     private final Function<Consumer<CryptoService.AESSupplier>, Boolean> GET_AND_VERIFY;
     private final Function<Void, Boolean> VERIFY;
     private final Runnable CLOSE;
+    // initialization code block
     {
         CryptoService.AESSupplier aes = new CryptoService.AESSupplier();
         // closure
@@ -70,11 +72,14 @@ public class Table implements TableService{
                 }catch(DerivedKeyExpiredException ignored){}
 
                 Alert choose = new Alert(Alert.AlertType.WARNING, "The password is wrong. Do you want to try again?", ButtonType.YES, ButtonType.NO);
-                byte[] temp = Main.getInstance().getPwd();
+                byte[] temp = Main.getInstance().getPwd(!creating);
                 if(temp == null){
                     choose.showAndWait();
                     if(choose.getResult() == ButtonType.YES) continue;
                     else break;
+                }
+                if(vb == null){
+                    vb = CryptoService.encryptByPassword(temp, MAGIC_NUMBER, salt).getData();
                 }
                 aes.unlock(temp, this.salt);
                 if(verifyVBFail(aes.getKey())){
@@ -93,28 +98,29 @@ public class Table implements TableService{
             return true;
         };
         VERIFY = operation->{
-            CryptoService.AESSupplier tempAES = new CryptoService.AESSupplier();
-            while(true){
-                Alert choose = new Alert(Alert.AlertType.WARNING, "The password is wrong. Do you want to try again?", ButtonType.YES, ButtonType.NO);
-                byte[] temp = Main.getInstance().getPwd();
-                if(temp == null){
-                    choose.showAndWait();
-                    if(choose.getResult() == ButtonType.YES) continue;
-                    else break;
-                }
-                tempAES.unlock(temp, salt);
-                if(verifyVBFail(tempAES.getKey())){
-                    choose.showAndWait();
-                    if(choose.getResult() != ButtonType.YES) {
-                        Arrays.fill(temp, (byte)0);
+            try(CryptoService.AESSupplier tempAES = new CryptoService.AESSupplier()){
+                while (true) {
+                    Alert choose = new Alert(Alert.AlertType.WARNING, "The password is wrong. Do you want to try again?", ButtonType.YES, ButtonType.NO);
+                    byte[] temp = Main.getInstance().getPwd(false);
+                    if (temp == null) {
+                        choose.showAndWait();
+                        if (choose.getResult() == ButtonType.YES) continue;
+                        else break;
+                    }
+                    tempAES.unlock(temp, salt);
+                    if (verifyVBFail(tempAES.getKey())) {
+                        choose.showAndWait();
+                        if (choose.getResult() != ButtonType.YES) {
+                            Arrays.fill(temp, (byte) 0);
+                            break;
+                        }
+                    } else {
+                        Arrays.fill(temp, (byte) 0);
                         break;
                     }
-                }else{
-                    Arrays.fill(temp, (byte)0);
-                    break;
                 }
+                return tempAES.existsKey();
             }
-            return tempAES.existsKey();
         };
         CLOSE = aes::close;
     }
@@ -144,6 +150,11 @@ public class Table implements TableService{
                 "password BLOB," +
                 "createTime TEXT," +
                 "updateTime TEXT)");
+        ps.execute();
+        ps.close();
+
+        // add index on name
+        ps = conn.prepareStatement("create index if not exists name_idx on main(name)");
         ps.execute();
         ps.close();
 
@@ -197,6 +208,7 @@ public class Table implements TableService{
             this.vb = vbTemp;
         }
         ps.close();
+        this.creating = true;
         if(this.vb == null) return;
         // verify the password
         boolean res = GET_AND_VERIFY.apply(t->{});
@@ -264,14 +276,61 @@ public class Table implements TableService{
         return false;
     }
 
+    /**
+     * @param name The name in table.
+     * @return nullable entry.
+     */
     @Override
     public Entry queryByName(String name) {
-        return null;
+        String sql = "select uuid, name, url, user, password, createTime, updateTime from " + tableName + " where name = ?";
+        Entry entry = null;
+        try(PreparedStatement ps = conn.prepareStatement(sql)){
+            ps.setString(1, name);
+            ResultSet set = ps.executeQuery();
+            if(set.next()){
+                entry = new Entry(
+                        UUID.fromString(set.getString("uuid")),
+                        set.getString("name"),
+                        set.getString("url"),
+                        set.getBytes("user"),
+                        set.getBytes("password"),
+                        Main.getInstance().DEFAULT_TIME.parse(set.getString("createTime")),
+                        Main.getInstance().DEFAULT_TIME.parse(set.getString("updateTime"))
+                );
+            }
+        }catch(SQLException e){
+            LOGGER.error("SQLException occurred.", e);
+        } catch (ParseException e) {
+            LOGGER.error("The date in table is illegal.", e);
+        }
+        return entry;
     }
 
     @Override
-    public Entry queryByUrl(String url) {
-        return null;
+    public List<Entry> queryByPrefix(String prefix) {
+        List<Entry> list = new ArrayList<>();
+        String sql = "select uuid, name, url, user, password, createTime, updateTime from " + tableName + " where name like ? || '%'";
+        try(PreparedStatement ps = conn.prepareStatement(sql)){
+            ps.setString(1, prefix);
+            ResultSet set = ps.executeQuery();
+            while(set.next()){
+                Entry entry = new Entry(
+                        UUID.fromString(set.getString("uuid")),
+                        set.getString("name"),
+                        set.getString("url"),
+                        set.getBytes("user"),
+                        set.getBytes("password"),
+                        Main.getInstance().DEFAULT_TIME.parse(set.getString("createTime")),
+                        Main.getInstance().DEFAULT_TIME.parse(set.getString("updateTime"))
+                );
+                list.add(entry);
+            }
+        }catch(SQLException e){
+            LOGGER.error("SQLException occurred.", e);
+        }catch(ParseException e){
+            LOGGER.error("The date in table is illegal.", e);
+        }
+        return list;
     }
 
     /**
