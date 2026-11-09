@@ -7,6 +7,7 @@ import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
 import org.passman.Main;
+import org.passman.util.ButtonHoverAnim;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
@@ -60,6 +61,7 @@ public class PasswordVC {
     }
     @FXML
     public void initialize(){
+        ButtonHoverAnim.install(submit, "#4f6ef7", "#3b57d9");
         if(this.shouldVerify){
             this.submit.setLayoutY(this.submit.getLayoutY()+26);
             this.repeatLabel.setVisible(true);

@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.text.ParseException;
 import java.util.*;
+import java.util.Date;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -154,7 +155,7 @@ public class Table implements TableService{
         ps.close();
 
         // add index on name
-        ps = conn.prepareStatement("create index if not exists name_idx on main(name)");
+        ps = conn.prepareStatement("create index if not exists name_idx on " + tableName + "(name)");
         ps.execute();
         ps.close();
 
@@ -271,9 +272,46 @@ public class Table implements TableService{
         }
     }
 
+    /**
+     * Update the entry by the uuid.<br>
+     * If the input is null then keep the old data.
+     * @return whether update successfully.
+     */
     @Override
     public boolean update(Entry old, Entry oth) {
-        return false;
+        if(old == null || oth == null || old.uuid() == null) return false;
+        String sql = "update " + tableName + " set uuid = ?, name = ?, url = ?, user = ?, password = ?, updateTime = ? where uuid = ?";
+        try{
+            return GET_AND_VERIFY.apply(aes -> {
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setString(1, Objects.requireNonNullElse(oth.uuid().toString(), UUID.randomUUID().toString()));
+                    ps.setString(2, oth.name().isEmpty() ? old.name() : oth.name());
+                    ps.setString(3, oth.url().isEmpty() ? old.url() : oth.url());
+
+                    if(oth.username().length == 0){
+                        ps.setBytes(4, old.username());
+                    }else{
+                        ps.setBytes(4, CryptoService.encryptByDerivedKey(aes.getKey(), oth.username()).getData());
+                    }
+
+                    if(oth.password().length == 0){
+                        ps.setBytes(5, old.password());
+                    }else{
+                        ps.setBytes(5, CryptoService.encryptByDerivedKey(aes.getKey(), oth.password()).getData());
+                    }
+                    ps.setString(6, Main.getInstance().DEFAULT_TIME.format(new Date()));
+                    ps.setString(7, old.uuid().toString());
+                    int res = ps.executeUpdate();
+                    if(res != 1){
+                        throw new IllegalStateException("SQL Problem.");
+                    }
+                } catch (SQLException e) {
+                    LOGGER.error("SQLException occurred.", e);
+                }
+            });
+        }catch(IllegalStateException e){
+            return false;
+        }
     }
 
     /**

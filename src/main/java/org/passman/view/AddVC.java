@@ -6,6 +6,7 @@ import javafx.fxml.FXML;
 
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
@@ -14,6 +15,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
 import org.passman.Main;
 import org.passman.model.bean.Entry;
+import org.passman.util.ButtonHoverAnim;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
@@ -29,6 +31,8 @@ public class AddVC {
     private PasswordField password;
     @FXML
     private PasswordField repeatPassword;
+    @FXML
+    private Button submit;
     private boolean input = false;
     public Entry getInput(){
         return input ? new Entry(null, name.getText(), url.getText(), username.getText().getBytes(StandardCharsets.UTF_8), password.getText().getBytes(StandardCharsets.UTF_8), null, null) : null;
@@ -73,9 +77,9 @@ public class AddVC {
             alert.showAndWait();
             if(alert.getResult() == ButtonType.NO) return;
         }
-        int idx = url.getText().indexOf("www");
+        int idx = url.getText().indexOf("www.");
         if(idx != -1){
-            String value = url.getText().substring(idx+3);
+            String value = url.getText().substring(idx+4);
             url.setText(value);
         }
 
@@ -98,5 +102,6 @@ public class AddVC {
         username.setOnKeyPressed(run);
         password.setOnKeyPressed(run);
         repeatPassword.setOnKeyPressed(run);
+        ButtonHoverAnim.install(submit, "#4f6ef7", "#3b57d9");
     }
 }

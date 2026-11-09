@@ -49,7 +49,7 @@
 <?import javafx.scene.paint.Color?>
 <?import javafx.scene.text.Font?>
 
-<VBox prefHeight="600.0" prefWidth="900.0" xmlns="http://javafx.com/javafx/26" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.passman.Main">
+<VBox prefHeight="600.0" prefWidth="900.0" stylesheets="@style.css" xmlns="http://javafx.com/javafx/26" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.passman.Main">
   <children>
     <MenuBar VBox.vgrow="NEVER">
       <menus>
@@ -90,11 +90,12 @@
                         <Label fx:id="viewShowName" layoutX="109.0" layoutY="59.0" />
                         <Label fx:id="viewShowURL" layoutX="109.0" layoutY="91.0" />
                         <Button fx:id="buttonInfor" layoutX="19.0" layoutY="129.0" mnemonicParsing="false" onAction="#showInformation" text="%view.show" visible="false" />
+                        <Button fx:id="buttonRemove" layoutX="141.0" layoutY="129.0" mnemonicParsing="false" onAction="#removeEntry" text="%view.remove" visible="false" />
+                        <Button fx:id="buttonUpdate" layoutX="262.0" layoutY="129.0" mnemonicParsing="false" onAction="#updateEntry" text="%view.update" visible="false" />
                         <Label fx:id="viewUser" layoutX="31.0" layoutY="172.0" text="%view.user" visible="false" />
                         <Label fx:id="viewShowUser" layoutX="141.0" layoutY="172.0" />
                         <Label fx:id="viewPassword" layoutX="31.0" layoutY="204.0" text="%view.password" visible="false" />
                         <Label fx:id="viewShowPassword" layoutX="140.0" layoutY="204.0" />
-                        <Button fx:id="buttonRemove" layoutX="141.0" layoutY="129.0" mnemonicParsing="false" onAction="#removeEntry" text="%view.remove" visible="false" />
               </children>
             </AnchorPane>
           </content>

@@ -3,10 +3,12 @@ package org.passman;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Application;
+import javafx.beans.value.ObservableValue;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
@@ -20,12 +22,16 @@ import org.passman.model.Locales;
 import org.passman.model.Table;
 import org.passman.model.bean.Entry;
 import org.passman.model.date.DateFormats;
+import org.passman.util.ButtonHoverAnim;
+import org.passman.util.PinyinUtil;
 import org.passman.view.AddVC;
 import org.passman.view.PasswordVC;
+import org.passman.view.UpdateVC;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,7 +48,8 @@ public class Main extends Application {
     // the default locale is Chinese.
     private Locales locale = Locales.ZH_CN;
     private Table nowTable = null;
-    private List<Entry> allEntry;
+    private Set<Entry> allEntry;
+    private final Map<UUID, String[]> pinyinCache = new HashMap<>();
 
     @FXML
     private ListView<Entry> list;
@@ -54,7 +61,7 @@ public class Main extends Application {
     @FXML
     private Label status;
     @FXML
-    private Button buttonInfor, buttonRemove;
+    private Button buttonInfor, buttonRemove, buttonUpdate;
     @FXML
     private TextField searchField;
 
@@ -65,6 +72,25 @@ public class Main extends Application {
         viewPassword.setVisible(false);
         viewShowUser.setText("");
         viewShowPassword.setText("");
+    }));
+    private final Timeline SEARCH_DEBOUNCE = new Timeline(new KeyFrame(Duration.millis(100), t->{
+        if(nowTable == null) return;
+        String pattern = searchField.getText().trim().toLowerCase(Locale.ROOT);
+        if(pattern.isEmpty()){
+            showTable(false);
+            return;
+        }
+        Set<Entry> merged = new LinkedHashSet<>(nowTable.queryByPrefix(pattern));
+        for(Entry entry : allEntry){
+            String[] pinyin = pinyinCache.get(entry.uuid());
+            if(pinyin != null && (pinyin[0].contains(pattern) || pinyin[1].contains(pattern))){
+                merged.add(entry);
+            }
+        }
+        ObservableList<Entry> ol = list.getItems();
+        ol.clear();
+        ol.addAll(merged);
+        list.refresh();
     }));
 
     public static Main getInstance(){
@@ -146,12 +172,11 @@ public class Main extends Application {
             if(input == null) return;
             nowTable.add(input);
         }catch(DerivedKeyExpiredException ex){
-            assert input != null;
             nowTable.add(input);
         }catch(Exception ex){
             LOGGER.error("Exception", ex);
         }
-        showTable(false);
+        showTable(true);
     }
     @FXML
     public void showInformation(ActionEvent e){
@@ -168,6 +193,7 @@ public class Main extends Application {
     }
     @FXML
     public void removeEntry(ActionEvent e){
+        if(nowTable == null) return;
         Entry entry = list.getSelectionModel().getSelectedItem();
         if(!nowTable.verify()) return;
         if(nowTable.delete(entry)){
@@ -177,21 +203,46 @@ public class Main extends Application {
             alert.setContentText(locale.getBundle().getString("status.remove.fail"));
             alert.showAndWait();
         }
-        {// reset state
-            HIDDEN.stop();
-            viewName.setVisible(false);
-            viewURL.setVisible(false);
-            viewShowName.setText("");
-            viewShowURL.setText("");
-            viewUser.setVisible(false);
-            viewPassword.setVisible(false);
-            viewShowUser.setText("");
-            viewShowPassword.setText("");
-            buttonInfor.setVisible(false);
-            buttonRemove.setVisible(false);
-        }
         list.getItems().remove(entry);
         list.refresh();
+    }
+    @FXML
+    public void updateEntry(ActionEvent e){
+        if(nowTable == null) return;
+        if(!nowTable.verify()) return;
+        Stage stage = (Stage) ((Node) e.getSource()).getScene().getWindow();
+        Entry old = list.getSelectionModel().getSelectedItem();
+        if(old == null || !allEntry.contains(old)) return;
+
+        try{
+            FXMLLoader loader = new FXMLLoader(Main.class.getResource("comp/update.fxml"), this.locale.getBundle());
+            loader.setControllerFactory(param -> new UpdateVC(old.name(), old.url()));
+            Stage updateStage = new Stage();
+            updateStage.setScene(new Scene(loader.load()));
+            updateStage.initOwner(stage);
+            updateStage.setTitle(this.translate("title.update"));
+            updateStage.showAndWait();
+
+            UpdateVC update = loader.getController();
+            Entry newEntry = update.getUpdate();// TODO: 还有Bug，目前是更新后view界面没刷新，导致空指针异常。已经改写Entry的equals方法，每次检查allEntry是否存在。
+            boolean res = nowTable.update(old, newEntry);
+            if (res) {
+                this.showTable(true);
+                Entry updateEntry = null;
+                for(Entry ele : allEntry){
+                    if(ele.equals(newEntry)) updateEntry = ele;
+                }
+                if(updateEntry != null){
+                    this.select(null, null, updateEntry);
+                }else this.hideView();
+            } else {
+                Alert alert = new Alert(Alert.AlertType.ERROR);
+                alert.setContentText(this.translate("error.update.failed"));
+                alert.showAndWait();
+            }
+        }catch(IOException ex){
+            LOGGER.error("IOException occurred.", ex);
+        }
     }
 
     /**
@@ -236,13 +287,22 @@ public class Main extends Application {
         list.getItems().clear();
         ObservableList<Entry> ol = list.getItems();
         ol.addAll(res);
-        if(allEntry == null){// not init
-            allEntry = new ArrayList<>(res);
-        }
+        allEntry = new HashSet<>(res);
+        buildPinyinCache();
         list.refresh();
         // enable all the unvisited element.
         data.getItems().get(1).setDisable(false);// enable the addEntry
         searchField.setVisible(true);// enable the search field
+    }
+    private void buildPinyinCache(){
+        pinyinCache.clear();
+        for(Entry entry : allEntry){
+            String name = entry.name();
+            pinyinCache.put(entry.uuid(), new String[]{
+                    PinyinUtil.toPinyin(name),
+                    PinyinUtil.toPinyinInitials(name)
+            });
+        }
     }
     @Deprecated
     public static void alert(String message){
@@ -271,45 +331,55 @@ public class Main extends Application {
      */
     @FXML
     public void initialize(){
-        list.getSelectionModel().selectedItemProperty().addListener((value, oldVal, newVal)->{
-            if(newVal != null){
-                 // hide the user and password.
-                viewUser.setVisible(false);
-                viewPassword.setVisible(false);
-                viewShowUser.setText("");
-                viewShowPassword.setText("");
-
-                viewName.setVisible(true);
-                viewURL.setVisible(true);
-                viewShowName.setText(newVal.name());
-                viewShowURL.setText(newVal.url());
-
-                buttonInfor.setVisible(true);// button
-                buttonRemove.setVisible(true);
-
-                // status
-                ResourceBundle bundle = locale.getBundle();
-                status.setText(String.format("%s: %s, %s: %s",
-                        bundle.getString("status.create.time"), showTime.format(newVal.createTime()),
-                        bundle.getString("status.update.time"), showTime.format(newVal.updateTime())
-                ));
-            }
-        });
+        list.getSelectionModel().selectedItemProperty().addListener(this::select);
         this.searchField.setOnKeyReleased(e->{
             if(nowTable == null) return;
-            if(e.getCode().isLetterKey() || e.getCode() == KeyCode.BACK_SPACE){
-                String pattern = searchField.getText().trim();
-                if(pattern.isEmpty()){// all query
-                    showTable(false);
-                    return;
-                }
-                List<Entry> res = nowTable.queryByPrefix(pattern);
-                ObservableList<Entry> ol = list.getItems();
-                ol.clear();
-                ol.addAll(res);
-                list.refresh();
+            if(e.getCode().isLetterKey() || e.getCode().isDigitKey() || e.getCode() == KeyCode.SPACE || e.getCode() == KeyCode.BACK_SPACE){
+                SEARCH_DEBOUNCE.stop();
+                SEARCH_DEBOUNCE.playFromStart();
             }
         });
+        ButtonHoverAnim.install(buttonInfor, "#22c55e", "#16a34a");
+        ButtonHoverAnim.install(buttonRemove, "#ef4444", "#dc2626");
+        ButtonHoverAnim.install(buttonUpdate, "#f59e0b", "#d97706");
+    }
+    private void select(ObservableValue<? extends Entry> value, Entry oldVal, Entry newVal){
+        if(newVal != null){
+            // hide the user and password.
+            viewUser.setVisible(false);
+            viewPassword.setVisible(false);
+            viewShowUser.setText("");
+            viewShowPassword.setText("");
+
+            viewName.setVisible(true);
+            viewURL.setVisible(true);
+            viewShowName.setText(newVal.name());
+            viewShowURL.setText(newVal.url());
+
+            buttonInfor.setVisible(true);// button
+            buttonRemove.setVisible(true);
+            buttonUpdate.setVisible(true);
+
+            // status
+            status.setText(String.format("%s: %s, %s: %s",
+                    this.translate("status.create.time"), showTime.format(newVal.createTime()),
+                    this.translate("status.update.time"), showTime.format(newVal.updateTime())
+            ));
+        }
+    }
+    private void hideView(){
+        HIDDEN.stop();
+        viewName.setVisible(false);
+        viewURL.setVisible(false);
+        viewShowName.setText("");
+        viewShowURL.setText("");
+        viewUser.setVisible(false);
+        viewPassword.setVisible(false);
+        viewShowUser.setText("");
+        viewShowPassword.setText("");
+        buttonInfor.setVisible(false);
+        buttonRemove.setVisible(false);
+        buttonUpdate.setVisible(false);
     }
 
     /**

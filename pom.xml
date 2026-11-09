@@ -93,6 +93,13 @@
             <version>1.5.6</version>
         </dependency>
 
+        <!-- 7. pinyin4j (中文拼音转换) -->
+        <dependency>
+            <groupId>com.belerweb</groupId>
+            <artifactId>pinyin4j</artifactId>
+            <version>2.5.1</version>
+        </dependency>
+
         <!-- 6. MySQL JDBC 驱动 -->
         <dependency>
             <groupId>mysql</groupId>
