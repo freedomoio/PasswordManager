@@ -2,7 +2,7 @@ package org.passman.model.crypto.bean;
 
 import java.util.Arrays;
 
-public class KeyImpl implements AutoCloseable{
+public final class KeyImpl implements AutoCloseable{
     private byte[] key;
 
     /**

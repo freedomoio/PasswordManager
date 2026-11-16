@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTO Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.passman.dao.TableDao">
+    <resultMap id="entry" type="Entry">
+        <constructor>
+            <arg column="uuid" javaType="java.util.UUID" typeHandler="org.passman.util.UUIDTypeHandler" />
+            <arg column="name" javaType="java.lang.String" />
+            <arg column="url" javaType="java.lang.String" />
+            <arg column="user" javaType="_byte[]" typeHandler="org.apache.ibatis.type.ByteArrayTypeHandler" />
+            <arg column="password" javaType="_byte[]" typeHandler="org.apache.ibatis.type.ByteArrayTypeHandler" />
+            <arg column="create_time" javaType="java.lang.String" />
+            <arg column="update_time" javaType="java.lang.String" />
+        </constructor>
+    </resultMap>
+    <resultMap id="metadata" type="MetaData">
+        <constructor>
+            <arg column="salt" javaType="_byte[]" />
+            <arg column="vb" javaType="_byte[]" />
+        </constructor>
+    </resultMap>
+    <update id="createMainTable">
+        create table if not exists entries(
+            uuid text not null unique,
+            name text not null,
+            url text,
+            user blob not null,
+            password blob not null,
+            create_time text,
+            update_time text
+        )
+    </update>
+    <update id="createMetaTable">
+        create table if not exists metadata(
+            id integer primary key autoincrement,
+            salt blob not null,
+            vb blob
+        )
+    </update>
+    <update id="createNameIndex">
+        create index if not exists name_idx on entries(name)
+    </update>
+    <select id="queryMetaData" resultType="MetaData" resultMap="metadata">
+        select salt, vb from metadata
+    </select>
+    <delete id="deleteMetaData">
+        delete from metadata
+    </delete>
+    <insert id="insertMetaData">
+        insert into metadata(salt, vb) values (#{salt}, #{vb})
+    </insert>
+    <insert id="insertEntry">
+        insert into entries values(#{data.uuid}, #{data.name}, #{data.url}, #{data.user}, #{data.password}, #{data.createTime}, #{data.updateTime})
+    </insert>
+    <delete id="delete">
+        delete from entries where uuid = #{uuid}
+    </delete>
+    <update id="update">
+        update entries set
+            name = #{entry.name},
+            url = #{entry.url},
+            user = #{entry.user},
+            password = #{entry.password},
+            update_time = #{entry.updateTime}
+        where
+            uuid = #{entry.uuid}
+    </update>
+    <select id="queryById" resultType="Entry" resultMap="entry">
+        select uuid, name, url, user, password, create_time, update_time from entries where uuid = #{uuid}
+    </select>
+    <select id="queryByPrefix" resultType="Entry" resultMap="entry">
+        select uuid, name, url, user, password, create_time, update_time from entries where name like #{prefix} || '%'
+    </select>
+    <select id="queryAll" resultType="Entry" resultMap="entry">
+        select uuid, name, url, user, password, create_time, update_time from entries
+    </select>
+</mapper>

@@ -6,16 +6,24 @@ import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
-import org.passman.Main;
 import org.passman.util.ButtonHoverAnim;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
+import static org.passman.util.TranslationManager.translate;
+
 public class PasswordVC {
+    /**
+     * determine whether the password should be verified.
+     * if true then add a PasswordField {@code repeatPwd}.
+     */
     private boolean shouldVerify;
     @FXML
     private PasswordField pwd;
+    /**
+     * It is optional for the controller.
+     */
     @FXML
     private PasswordField repeatPwd;
     @FXML
@@ -45,12 +53,12 @@ public class PasswordVC {
         String res = pwd.getText();
         String repeat = repeatPwd.getText();
         if(res == null || res.isEmpty()){
-            Alert alert = new Alert(Alert.AlertType.WARNING, Main.getInstance().translate("warning.password.empty"), ButtonType.YES, ButtonType.NO);
+            Alert alert = new Alert(Alert.AlertType.WARNING, translate("warning.password.empty"), ButtonType.YES, ButtonType.NO);
             alert.showAndWait();
             if(alert.getResult() == ButtonType.NO) return;
         }else if(shouldVerify && !Objects.equals(res, repeat)){
             repeatPwd.setText("");
-            Alert alert = new Alert(Alert.AlertType.ERROR, Main.getInstance().translate("error.password.mismatch"));
+            Alert alert = new Alert(Alert.AlertType.ERROR, translate("error.password.mismatch"));
             alert.showAndWait();
             return;
         }

@@ -55,6 +55,7 @@
       <menus>
             <Menu fx:id="data" mnemonicParsing="false" text="%menu.data">
                <items>
+                  <MenuItem mnemonicParsing="false" onAction="#create" text="%menu.data.create" />
                   <MenuItem mnemonicParsing="false" onAction="#connect" text="%menu.data.connect" />
                   <MenuItem disable="true" mnemonicParsing="false" onAction="#addData" text="%menu.data.add" />
                </items>

@@ -16,6 +16,7 @@ public class Config {
     private static final Path CONFIG_DIR = Paths.get(System.getProperty("user.home"), ".passman");
     private static final Path CONFIG_FILE = CONFIG_DIR.resolve("config.properties");
     private static final Properties PROS = new Properties();
+    public static final byte[] MAGIC_NUMBER = "PASSMAN\\x01".getBytes(StandardCharsets.UTF_8);
     static{
         if(!Files.exists(CONFIG_DIR) || !Files.isDirectory(CONFIG_DIR)){
             try {
@@ -54,5 +55,8 @@ public class Config {
         }catch(IOException e){
             LOGGER.error("IOException occurred.", e);
         }
+    }
+    public static byte[] getMagicNumber(){
+        return MAGIC_NUMBER.clone();
     }
 }

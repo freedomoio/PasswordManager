@@ -8,11 +8,8 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
-import org.passman.model.bean.Entry;
+import org.passman.dto.InputEntry;
 import org.passman.util.ButtonHoverAnim;
-
-import java.nio.charset.StandardCharsets;
-import java.util.UUID;
 
 public class UpdateVC {
     @FXML
@@ -24,9 +21,9 @@ public class UpdateVC {
     private String promptName, promptURL;
 
     private boolean ok = false;
-    public Entry getUpdate(){
+    public InputEntry getUpdate(){
         if(!ok) return null;
-        return new Entry(UUID.randomUUID(), name.getText(), url.getText(), user.getText().getBytes(StandardCharsets.UTF_8), password.getText().getBytes(StandardCharsets.UTF_8), null, null);
+        return new InputEntry(name.getText(), url.getText(), user.getText(), password.getText());
     }
     public UpdateVC(){}
     public UpdateVC(String name, String url){

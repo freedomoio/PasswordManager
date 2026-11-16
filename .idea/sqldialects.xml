@@ -3,6 +3,7 @@
   <component name="SqlDialectMappings">
     <file url="file://$PROJECT_DIR$/.idea/queries/Query.sql" dialect="SQLite" />
     <file url="file://$PROJECT_DIR$/.idea/queries/Query_1.sql" dialect="MySQL" />
-    <file url="file://$PROJECT_DIR$/src/main/java/org/passman/model/Table.java" dialect="GenericSQL" />
+    <file url="file://$PROJECT_DIR$/src/main/java/org/passman/service/impl/TableServiceImpl.java" dialect="GenericSQL" />
+    <file url="file://$PROJECT_DIR$/src/main/resources/org/passman/dao/TableDao.xml" dialect="GenericSQL" />
   </component>
 </project>

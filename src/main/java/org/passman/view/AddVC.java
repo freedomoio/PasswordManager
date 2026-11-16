@@ -14,11 +14,13 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
 import org.passman.Main;
-import org.passman.model.bean.Entry;
+import org.passman.dto.InputEntry;
 import org.passman.util.ButtonHoverAnim;
+import org.passman.util.TranslationManager;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+
+import static org.passman.util.TranslationManager.translate;
 
 public class AddVC {
     @FXML
@@ -34,36 +36,37 @@ public class AddVC {
     @FXML
     private Button submit;
     private boolean input = false;
-    public Entry getInput(){
-        return input ? new Entry(null, name.getText(), url.getText(), username.getText().getBytes(StandardCharsets.UTF_8), password.getText().getBytes(StandardCharsets.UTF_8), null, null) : null;
+
+    public InputEntry getInput() {
+        return input ? new InputEntry(name.getText(), url.getText(), username.getText(), password.getText()) : null;
     }
 
     @FXML
-    private void close(ActionEvent e){
+    private void close(ActionEvent e) {
         Stage stage = e == null ? null : (Stage) ((Node) e.getSource()).getScene().getWindow();
         close(stage);
     }
-    private void close(Stage stage){
+
+    private void close(Stage stage) {
         StringBuilder error = new StringBuilder();
-        Main main = Main.getInstance();
-        if(checkNotNull(name)){
-            error.append(main.translate("add.name.empty.error"));
+        if (checkNotNull(name)) {
+            error.append(translate("add.name.empty.error"));
             error.append('\n');
         }
-        if(checkNotNull(username)){
-            error.append(main.translate("error.add.username.empty"));
+        if (checkNotNull(username)) {
+            error.append(translate("error.add.username.empty"));
             error.append('\n');
         }
         // repeat password should match.
-        if(!Objects.equals(password.getText(), repeatPassword.getText())){
+        if (!Objects.equals(password.getText(), repeatPassword.getText())) {
             repeatPassword.setText("");
-            error.append(main.translate("error.password.mismatch"));
+            error.append(translate("error.password.mismatch"));
             error.append('\n');
         }
-        if(!error.isEmpty()){
+        if (!error.isEmpty()) {
             error.deleteCharAt(error.length() - 1);// erase the new line}
         }
-        if(!error.isEmpty()){
+        if (!error.isEmpty()) {
             Alert alert = new Alert(Alert.AlertType.ERROR);
             alert.initOwner(stage);
             alert.setContentText(error.toString());
@@ -71,30 +74,32 @@ public class AddVC {
             return;
         }
 
-        if(checkNotNull(password)){
-            Alert alert = new Alert(Alert.AlertType.WARNING, Main.getInstance().translate("warning.password.empty"), ButtonType.OK, ButtonType.NO);
+        if (checkNotNull(password)) {
+            Alert alert = new Alert(Alert.AlertType.WARNING, translate("warning.password.empty"), ButtonType.OK, ButtonType.NO);
             alert.initOwner(stage);
             alert.showAndWait();
-            if(alert.getResult() == ButtonType.NO) return;
+            if (alert.getResult() == ButtonType.NO) return;
         }
         int idx = url.getText().indexOf("www.");
-        if(idx != -1){
-            String value = url.getText().substring(idx+4);
+        if (idx != -1) {
+            String value = url.getText().substring(idx + 4);
             url.setText(value);
         }
 
         input = true;
-        if(stage != null){
+        if (stage != null) {
             stage.close();
         }
     }
-    private boolean checkNotNull(TextField field){
+
+    private boolean checkNotNull(TextField field) {
         return field != null && field.getText().isEmpty();
     }
+
     @FXML
-    private void initialize(){
-        EventHandler<KeyEvent> run = (KeyEvent e)->{
-            if(e.getCode() == KeyCode.ENTER){
+    private void initialize() {
+        EventHandler<KeyEvent> run = (KeyEvent e) -> {
+            if (e.getCode() == KeyCode.ENTER) {
                 Stage stage = (Stage) ((Node) e.getSource()).getScene().getWindow();
                 close(stage);// can be null.
             }

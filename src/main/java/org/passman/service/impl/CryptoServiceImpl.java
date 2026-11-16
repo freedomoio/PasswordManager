@@ -1,11 +1,11 @@
-package org.passman.model.crypto;
+package org.passman.service.impl;
 
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
 import org.bouncycastle.crypto.params.Argon2Parameters;
-import org.passman.Main;
 import org.passman.model.DerivedKeyExpiredException;
 import org.passman.model.crypto.bean.EncryptedData;
 import org.passman.model.crypto.bean.KeyImpl;
+import org.passman.service.CryptoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,7 +18,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-public class CryptoService {
+public class CryptoServiceImpl implements CryptoService {
     private static final Cipher cipher;
     public static final int IV_LEN = 12;
     public static final int SALT_LEN = 16;
@@ -29,11 +29,13 @@ public class CryptoService {
             throw new RuntimeException(e);
         }
     }
-    public static EncryptedData encryptByPassword(byte[] pwd, byte[] msg, byte[] salt){
-        byte[] derivedKey = derive(pwd, salt).getKey();
-        return encryptByDerivedKey(derivedKey, msg);
+    public EncryptedData encryptByPassword(byte[] pwd, byte[] msg, byte[] salt){
+        try(KeyImpl key = derive(pwd, salt)){
+            byte[] derivedKey = key.getKey();
+            return encryptByDerivedKey(derivedKey, msg);
+        }
     }
-    public static EncryptedData encryptByDerivedKey(byte[] derivedKey, byte[] msg){
+    public EncryptedData encryptByDerivedKey(byte[] derivedKey, byte[] msg){
         try{
             byte[] iv = new byte[IV_LEN];
             new SecureRandom().nextBytes(iv);
@@ -47,7 +49,7 @@ public class CryptoService {
             throw new RuntimeException(e);
         }
     }
-    public static byte[] decrypt(byte[] key, byte[] iv, byte[] cipherText){
+    public byte[] decrypt(byte[] key, byte[] iv, byte[] cipherText){
         if(key == null || iv == null || cipherText == null) return null;
         try{
             GCMParameterSpec spec = new GCMParameterSpec(128, iv);
@@ -59,7 +61,7 @@ public class CryptoService {
         }
     }
     // get the derived key
-    private static KeyImpl derive(byte[] password, byte[] salt){
+    public KeyImpl derive(byte[] password, byte[] salt){
         Argon2Parameters params = new Argon2Parameters.Builder(Argon2Parameters.ARGON2_id)
                 .withSalt(salt)
                 .withIterations(3)
@@ -79,54 +81,8 @@ public class CryptoService {
         return salt;
     }
 
-    /**
-     * @param result The length must be 16.
-     */
-    public static void generateSalt(byte[] result){
-        if(result.length != SALT_LEN) return;
-        new SecureRandom().nextBytes(result);
-    }
-
-    public static class AESSupplier implements AutoCloseable{// TODO: 还需要精细考量一下，毕竟是第一次使用AtomicReference类
-        private final AtomicReference<KeyImpl> keyRef = new AtomicReference<>();
-        private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor((r -> {
-            Thread t = new Thread(r);
-            t.setDaemon(true);
-            return t;
-        }));
-        private final Logger LOGGER = LoggerFactory.getLogger("AESSupplier");
-        public AESSupplier(){}
-        public AESSupplier(byte[] masterPassword, byte[] salt){
-            this.unlock(masterPassword, salt);
-        }
-        public void unlock(byte[] masterPassword, byte[] salt){
-            KeyImpl key = keyRef.get();
-            if(key != null) key.clear();
-            KeyImpl res = CryptoService.derive(masterPassword, salt);
-            keyRef.set(res);
-            timer.schedule(res::clear, 1L, TimeUnit.MINUTES);
-        }
-
-        /**
-         * get the derived key.
-         * @return derived key
-         */
-        public byte[] getKey() throws DerivedKeyExpiredException {
-            KeyImpl key = keyRef.get();
-            if(key == null) {
-                throw new DerivedKeyExpiredException("No Derived key in it.");
-            }
-            byte[] temp = key.getKey();
-            if(temp == null) throw new DerivedKeyExpiredException("The generated derived key is Expired.");
-            return temp;
-        }
-        public boolean existsKey(){
-            return keyRef.get() != null;
-        }
-        public void close(){
-            KeyImpl key = this.keyRef.get();
-            if(key != null) key.close();
-            this.timer.shutdownNow();
-        }
+    @Override
+    public int getSaltLength() {
+        return SALT_LEN;
     }
 }
